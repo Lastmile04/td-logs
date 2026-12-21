@@ -1,2 +1,2 @@
-# task-cli
-a simple cli task tracker and todo list manager in go
+# td-logs
+A no bs terminal based devlog/journal entry and management software.
