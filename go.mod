@@ -1,3 +1,3 @@
-module example.com/Task-cli
+module github.com/td-logs
 
 go 1.27.4
