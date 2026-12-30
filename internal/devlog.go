@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 )
 
 const (
@@ -20,40 +22,54 @@ const perm = standard
 
 var ErrInvalidExtension = errors.New("invalid file extension")
 var ErrFileExists = errors.New("file already exists")
+var nonAlphanumeric = regexp.MustCompile(`[^a-z0-9]+`)
 
 func New(dirName, fileName string) error {
-	dirEntry, err := os.ReadDir(dirName)
+	extension := filepath.Ext(fileName)
+	fName, err := createFilename(fileName, extension)
 	if err != nil {
 		return err
-	}
-	for _, entry := range dirEntry {
-		if entry.Name() == fileName {
-			return fmt.Errorf("%w: %s", ErrFileExists, fileName)
-		}
 	}
 
-	extension := filepath.Ext(fileName)
-	fName, err := checkExt(fileName, extension)
+	path := filepath.Join(dirName, fName)
+	var template bytes.Buffer
+
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm) // for race condition
 	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%w: %s", ErrFileExists, fName)
+		}
 		return err
 	}
-	path := filepath.Join(dirName, fName)
-	template := bytes.Buffer{}
-	err = os.WriteFile(path, template.Bytes(), perm)
+	defer file.Close()
+
+	_, err = file.Write(template.Bytes())
 	return err
 }
 
-func checkExt(fileName, ext string) (string, error) {
+func createFilename(fileName, ext string) (string, error) {
 	normalizedExt := strings.ToLower(ext)
 	switch normalizedExt {
 	case correctExtStr, "":
-		fileName = correctExt(fileName, ext)
+		return formatDatedSlug(fileName, ext), nil
 	default:
 		return "", fmt.Errorf("%w: got %s, want %s", ErrInvalidExtension, ext, correctExtStr)
 	}
-	return fileName, nil
 }
 
-func correctExt(fileName, ext string) string {
-	return strings.TrimSuffix(fileName, ext) + correctExtStr
+func formatDatedSlug(filename, ext string) string {
+	base := filename
+	if ext != "" {
+		base = base[:len(base)-len(ext)]
+	}
+
+	date := time.Now().Format("2006-01-02")
+	slug := strings.ToLower(strings.TrimSpace(base))
+	slug = nonAlphanumeric.ReplaceAllString(slug, "-")
+	slug = strings.Trim(slug, "-")
+
+	if slug == "" {
+		return date + correctExtStr
+	}
+	return date + "-" + slug + correctExtStr
 }

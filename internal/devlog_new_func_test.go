@@ -4,40 +4,44 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
-	"github.com/Lastmile04/td-logs/internal"
+	devlog "github.com/Lastmile04/td-logs/internal"
 )
 
-func TestFileCreation(t *testing.T) {
+func expectedDatedSlugFilename(slug string, now time.Time) string {
+	return now.Format("2006-01-02") + "-" + slug + ".md"
+}
 
-	t.Run("is the New function creating an .md file", func(t *testing.T) {
-		dir := t.TempDir() // Automatically cleaned up after test
+func TestFileCreation(t *testing.T) {
+	t.Run("is the New function creating a date-slugified .md file", func(t *testing.T) {
+		dir := t.TempDir()
 		fileName := "architecture.md"
+		want := expectedDatedSlugFilename("architecture", time.Now())
 
 		err := devlog.New(dir, fileName)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		got, err := os.ReadDir(dir)
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			t.Error("Error while reading the directory", err)
+			t.Fatalf("error while reading the directory: %v", err)
 		}
 
-		if len(got) < 1 {
-			t.Fatalf("There should be at least one file inside the directory, but there is none")
+		if len(entries) != 1 {
+			t.Fatalf("expected 1 file inside the directory, got %d", len(entries))
 		}
 
-		if got[0].Name() != fileName {
-			t.Errorf("got %s, want %s", got[0].Name(), fileName)
+		if got := entries[0].Name(); got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 
 	t.Run("if a file already exists", func(t *testing.T) {
-		dir := t.TempDir() // Automatically cleaned up after test
+		dir := t.TempDir()
 		fileName := "architecture.md"
-		err := devlog.New(dir, fileName)
-		if err != nil {
+		if err := devlog.New(dir, fileName); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -51,23 +55,51 @@ func TestFileCreation(t *testing.T) {
 
 func TestFileExtension(t *testing.T) {
 	cases := []struct {
-		name        string
-		filename    string
-		expectedErr error
+		name         string
+		inputName    string
+		expectedSlug string
+		expectedErr  error
 	}{
-		{name: "uppercase .md", filename: "architecture.MD", expectedErr: nil},
-		{name: "wrong extension", filename: "architecture.txt", expectedErr: devlog.ErrInvalidExtension},
-		{name: "no extension", filename: "architecture", expectedErr: nil},
-		{name: "correct extension", filename: "architecture.md", expectedErr: nil},
+		{name: "uppercase .md", inputName: "architecture.MD", expectedSlug: "architecture", expectedErr: nil},
+		{name: "wrong extension", inputName: "architecture.txt", expectedErr: devlog.ErrInvalidExtension},
+		{name: "no extension", inputName: "architecture", expectedSlug: "architecture", expectedErr: nil},
+		{name: "correct extension", inputName: "architecture.md", expectedSlug: "architecture", expectedErr: nil},
+		{name: "spaces and mixed case", inputName: "Auth Refactor.md", expectedSlug: "auth-refactor", expectedErr: nil},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			got := devlog.New(dir, c.filename)
-			if !errors.Is(got, c.expectedErr) {
-				t.Errorf("got error: %v, expected error: %v", got, c.expectedErr)
+			err := devlog.New(dir, c.inputName)
+			if !errors.Is(err, c.expectedErr) {
+				t.Fatalf("got error: %v, expected error: %v", err, c.expectedErr)
+			}
+
+			if c.expectedErr != nil {
+				return
+			}
+
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatalf("error while reading the directory: %v", err)
+			}
+			if len(entries) != 1 {
+				t.Fatalf("expected 1 file, got %d", len(entries))
+			}
+
+			want := expectedDatedSlugFilename(c.expectedSlug, time.Now())
+			if got := entries[0].Name(); got != want {
+				t.Errorf("got %q, want %q", got, want)
 			}
 		})
 	}
 }
+
+// func TestFileTemplate(t *testing.T) {
+// 	cases := []struct {
+// 		name, filename, template string
+// 		expectedErr              error
+// 	}{
+// 		name:
+// 	}
+// }
