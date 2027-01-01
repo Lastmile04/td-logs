@@ -3,11 +3,16 @@ package devlog_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
 	devlog "github.com/Lastmile04/td-logs/internal"
+	approvals "github.com/approvals/go-approval-tests"
 )
+
+var dateLineRE = regexp.MustCompile(`(?m)^(\*\*Date:\*\*\s*)\d{4}-\d{2}-\d{2}$`)
 
 func expectedDatedSlugFilename(slug string, now time.Time) string {
 	return now.Format("2006-01-02") + "-" + slug + ".md"
@@ -17,10 +22,10 @@ func TestFileCreation(t *testing.T) {
 	t.Run("is the New function creating a date-slugified .md file", func(t *testing.T) {
 		dir := t.TempDir()
 		fileName := "architecture.md"
-		want := expectedDatedSlugFilename("architecture", time.Now())
+		now := time.Now()
+		want := expectedDatedSlugFilename("architecture", now)
 
-		err := devlog.New(dir, fileName)
-		if err != nil {
+		if err := devlog.New(dir, fileName); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -70,6 +75,7 @@ func TestFileExtension(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
+			now := time.Now()
 			err := devlog.New(dir, c.inputName)
 			if !errors.Is(err, c.expectedErr) {
 				t.Fatalf("got error: %v, expected error: %v", err, c.expectedErr)
@@ -87,7 +93,7 @@ func TestFileExtension(t *testing.T) {
 				t.Fatalf("expected 1 file, got %d", len(entries))
 			}
 
-			want := expectedDatedSlugFilename(c.expectedSlug, time.Now())
+			want := expectedDatedSlugFilename(c.expectedSlug, now)
 			if got := entries[0].Name(); got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
@@ -95,11 +101,26 @@ func TestFileExtension(t *testing.T) {
 	}
 }
 
-// func TestFileTemplate(t *testing.T) {
-// 	cases := []struct {
-// 		name, filename, template string
-// 		expectedErr              error
-// 	}{
-// 		name:
-// 	}
-// }
+func TestFileTemplate(t *testing.T) {
+	fixedNow := time.Date(2027, 1, 1, 19, 48, 0, 0, time.UTC)
+
+	dir := t.TempDir()
+	if err := devlog.NewAt(dir, "defaultTemp", func() time.Time { return fixedNow }); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("error while reading the directory: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 file, got %d", len(entries))
+	}
+
+	content, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	if err != nil {
+		t.Fatalf("error reading generated file: %v", err)
+	}
+
+	approvals.VerifyString(t, string(content))
+}
